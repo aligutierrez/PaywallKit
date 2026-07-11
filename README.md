@@ -19,6 +19,20 @@ if store.hasEntitlement {
 }
 ```
 
+## Install
+
+In Xcode: **File → Add Package Dependencies…** and paste:
+
+```
+https://github.com/aligutierrez/PaywallKit
+```
+
+Or in `Package.swift`:
+
+```swift
+.package(url: "https://github.com/aligutierrez/PaywallKit.git", from: "1.0.0")
+```
+
 ## What you get
 
 - **`PaywallStore`** — `@Observable`, `@MainActor`. Fetches products (in your ID order), purchases with StoreKit 2's built-in verification, restores, listens to `Transaction.updates` for the app's lifetime, and exposes `hasEntitlement` for gating.
