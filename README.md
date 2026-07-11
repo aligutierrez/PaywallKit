@@ -38,6 +38,9 @@ Or in `Package.swift`:
 - **`PaywallStore`** — `@Observable`, `@MainActor`. Fetches products (in your ID order), purchases with StoreKit 2's built-in verification, restores, listens to `Transaction.updates` for the app's lifetime, and exposes `hasEntitlement` for gating.
 - **`PaywallPlan`** — a plain display model built from real products: name, price, period, trial ("7-day free trial"), and an automatic "Save X%" badge when you sell both a 1-month and a yearly plan.
 - **`PaywallStore.preview(plans:)`** — fixed plans, no App Store connection. Your paywall previews render without StoreKit setup.
+- **Offline-safe entitlements** — verified entitlements are cached, so a StoreKit flake (offline, `ASDErrorDomain 500`) never locks a paying user out. Real refunds still revoke via `Transaction.updates`.
+- **App Store promoted purchases** — `PurchaseIntent.intents` handled automatically (iOS 16.4+/macOS 14.4+).
+- **Ask to Buy** — parental-approval purchases surface a pending message instead of failing silently; `AppStore.canMakePayments` is checked before purchasing.
 - Unit tests included.
 
 ## Usage

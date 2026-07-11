@@ -31,6 +31,16 @@ final class PaywallStoreTests: XCTestCase {
         XCTAssertNil(store.lastError)
     }
 
+    func testEntitlementCacheSurvivesNewInstanceButNotPreviews() {
+        UserDefaults.standard.set(["pro.cached"], forKey: PaywallStore.cacheKey)
+        defer { UserDefaults.standard.removeObject(forKey: PaywallStore.cacheKey) }
+
+        XCTAssertTrue(PaywallStore(productIDs: ["pro.cached"]).hasEntitlement,
+                      "cached entitlement must survive a relaunch (offline StoreKit flake protection)")
+        XCTAssertFalse(PaywallStore.preview(plans: plans).hasEntitlement,
+                       "preview stores must ignore the on-disk cache")
+    }
+
     func testPurchaseUnknownPlanFails() async {
         let store = PaywallStore.preview(plans: plans)
         let success = await store.purchase(planID: "m")

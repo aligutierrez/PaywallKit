@@ -46,12 +46,29 @@ public final class PaywallStore {
     private let productIDs: [String]
     private var products: [Product] = []
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
+    @ObservationIgnored private var intentsTask: Task<Void, Never>?
+
+    /// UserDefaults key for the entitlement cache. `Transaction.currentEntitlements`
+    /// can flake to empty (offline, ASDErrorDomain 500), so verified entitlements are
+    /// cached and survive until a real revocation arrives via `Transaction.updates`.
+    static let cacheKey = "PaywallKit.purchasedProductIDs"
 
     public init(productIDs: [String]) {
         self.productIDs = productIDs
+        if !productIDs.isEmpty {
+            purchasedProductIDs = Set(UserDefaults.standard.stringArray(forKey: Self.cacheKey) ?? [])
+        }
         updatesTask = Task { [weak self] in
             for await update in Transaction.updates {
                 await self?.handle(update)
+            }
+        }
+        if #available(iOS 16.4, macOS 14.4, *) {
+            // App Store-promoted in-app purchases land here.
+            intentsTask = Task { [weak self] in
+                for await intent in PurchaseIntent.intents {
+                    await self?.purchase(intent.product)
+                }
             }
         }
     }
@@ -64,7 +81,10 @@ public final class PaywallStore {
         return store
     }
 
-    deinit { updatesTask?.cancel() }
+    deinit {
+        updatesTask?.cancel()
+        intentsTask?.cancel()
+    }
 
     /// Fetches products (preserving the order of `productIDs`) and current entitlements.
     public func load() async {
@@ -91,12 +111,20 @@ public final class PaywallStore {
 
     @discardableResult
     public func purchase(_ product: Product) async -> Bool {
+        guard AppStore.canMakePayments else {
+            lastError = "Purchases are disabled on this device."
+            return false
+        }
         do {
             switch try await product.purchase() {
             case .success(let verification):
                 await handle(verification)
                 return purchasedProductIDs.contains(product.id)
-            case .userCancelled, .pending:
+            case .pending:
+                // Ask to Buy: approval arrives later via Transaction.updates.
+                lastError = "Purchase pending approval."
+                return false
+            case .userCancelled:
                 return false
             @unknown default:
                 return false
@@ -119,7 +147,11 @@ public final class PaywallStore {
                 owned.insert(transaction.productID)
             }
         }
+        // ponytail: an empty result may be a StoreKit flake, not a lost entitlement —
+        // keep the cache; real refunds still clear it via Transaction.updates.
+        if owned.isEmpty, !purchasedProductIDs.isEmpty { return }
         purchasedProductIDs = owned
+        persistEntitlements()
     }
 
     private static func makePlans(from products: [Product]) -> [PaywallPlan] {
@@ -152,6 +184,12 @@ public final class PaywallStore {
         } else {
             purchasedProductIDs.remove(transaction.productID)
         }
+        persistEntitlements()
         await transaction.finish()
+    }
+
+    private func persistEntitlements() {
+        guard !productIDs.isEmpty else { return }  // never let previews touch the cache
+        UserDefaults.standard.set(Array(purchasedProductIDs), forKey: Self.cacheKey)
     }
 }
